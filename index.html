@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Bộ Đàm">
+<title>Bộ Đàm</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden;background:linear-gradient(#9d9d9d,#555);font-family:system-ui,sans-serif;color:#fff}
+body{display:flex;align-items:center;justify-content:center;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+#radio{--u:min(.25vw,.118vh);position:relative;width:calc(360*var(--u));height:calc(800*var(--u));font-size:calc(14*var(--u))}
+#radio>*,.abs{position:absolute}
+.ant{left:calc(46*var(--u));top:0;width:calc(28*var(--u));height:calc(215*var(--u));background:linear-gradient(90deg,#111,#444,#111);border-radius:10px 10px 0 0}
+.coil{left:calc(34*var(--u));top:calc(150*var(--u));width:calc(52*var(--u));height:calc(65*var(--u));background:repeating-linear-gradient(#111 0 4px,#444 4px 7px)}
+button{font:inherit;color:inherit;border:0;cursor:pointer;touch-action:none}
+button:focus-visible{outline:3px solid #fff}
+#red{left:calc(160*var(--u));top:calc(188*var(--u));width:calc(48*var(--u));height:calc(30*var(--u));background:#b32b1d;border-radius:6px 6px 0 0}
+#knob{left:calc(247*var(--u));top:calc(137*var(--u));width:calc(85*var(--u));height:calc(70*var(--u));border-radius:8px;background:repeating-linear-gradient(90deg,#111 0 3px,#333 3px 6px)}
+#knob::after{content:"";position:absolute;left:48%;top:8%;width:5%;height:42%;background:#fff}
+#knob.off::after{background:#e33}
+.body{left:0;top:calc(208*var(--u));width:100%;height:calc(590*var(--u));background:linear-gradient(90deg,#2a2b2e,#45464a 12%,#35363a 88%,#202124);border-radius:calc(36*var(--u))}
+.face{left:calc(30*var(--u));top:calc(228*var(--u));width:calc(300*var(--u));height:calc(545*var(--u));background:#1d1e20;border-radius:calc(22*var(--u));box-shadow:0 0 0 3px #111}
+.name{left:calc(55*var(--u));top:calc(240*var(--u));font-weight:800;letter-spacing:.2em;font-size:1.1em}
+#led{left:calc(298*var(--u));top:calc(244*var(--u));width:calc(12*var(--u));height:calc(12*var(--u));border-radius:50%;background:#555}
+.spk{left:calc(50*var(--u));top:calc(275*var(--u));width:calc(260*var(--u));height:calc(125*var(--u));border-radius:12px;border:calc(8*var(--u)) solid #18191b;background:repeating-linear-gradient(#08080a 0 calc(8*var(--u)),#333 0 calc(12*var(--u)))}
+.lcd{left:calc(52*var(--u));top:calc(415*var(--u));width:calc(256*var(--u));height:calc(110*var(--u));padding:calc(8*var(--u)) calc(10*var(--u));background:radial-gradient(#d8f79a,#9fce58);color:#122506;border-radius:8px;box-shadow:0 0 0 4px #0c0d0c;font-family:ui-monospace,Menlo,monospace;font-weight:700;display:flex;flex-direction:column;justify-content:space-between;text-align:center}
+.lcd.dim{filter:brightness(.55)}
+.row{display:flex;justify-content:space-between}
+#big{font-size:2em;white-space:nowrap}
+#sub{font-size:.9em;text-align:left}
+#ptt{left:calc(55*var(--u));top:calc(540*var(--u));width:calc(250*var(--u));height:calc(150*var(--u));border-radius:calc(30*var(--u));background:linear-gradient(#f68322,#c35310);box-shadow:0 0 0 calc(5*var(--u)) #0a0a0a;font-weight:800;font-size:2em;line-height:1.3}
+#ptt small{display:block;font-size:.65em}
+#ptt.on{background:linear-gradient(#d22,#8d0d0d);transform:scale(.97)}
+.keys{left:calc(58*var(--u));top:calc(708*var(--u));width:calc(244*var(--u));display:flex;gap:calc(8*var(--u))}
+.keys button{flex:1;height:calc(48*var(--u));border-radius:8px;background:linear-gradient(#3a3b3f,#222326);font-size:.82em;font-weight:700;line-height:1.3}
+.keys b{display:block;font-size:1.5em}
+#set{position:fixed;inset:0;background:#000b;display:none;align-items:center;justify-content:center;z-index:9}
+#set div{background:#2a2b2e;padding:20px;border-radius:14px;width:min(86vw,320px)}
+#set input{width:100%;font-size:18px;padding:10px;margin:6px 0 14px;border-radius:8px;border:0;-webkit-user-select:text;user-select:text}
+#set button{width:100%;padding:12px;border-radius:8px;background:#e06a18;font-weight:700}
+</style>
+</head>
+<body>
+<main id="radio">
+  <div class="ant"></div><div class="coil"></div>
+  <button id="red" aria-label="Gửi chuông gọi"></button>
+  <button id="knob" aria-label="Bật hoặc tắt tiếng"></button>
+  <div class="body"></div><div class="face"></div>
+  <div class="name">BỘ ĐÀM</div><div id="led"></div><div class="spk"></div>
+  <div class="lcd dim" id="lcd">
+    <div class="row"><span id="room"></span><span id="count"></span></div>
+    <div id="big">TẮT MÁY</div><div id="sub">Bấm NGUỒN để bật</div>
+  </div>
+  <button id="ptt">NHẤN GIỮ<small>ĐỂ NÓI</small></button>
+  <div class="keys">
+    <button id="power" style="color:#ff725c"><b>⏻</b>NGUỒN</button>
+    <button id="cfg"><b>☰</b>CÀI ĐẶT</button>
+    <button id="test"><b>🔊</b>THỬ LOA</button>
+  </div>
+</main>
+<div id="set"><div>
+  <label>Mã phòng (các máy phải giống nhau)<input id="iroom" maxlength="20"></label>
+  <label>Mật khẩu phòng<input id="ipass" type="password" maxlength="30"></label>
+  <label>Tên của bạn<input id="iname" maxlength="10"></label>
+  <button id="save">Lưu</button>
+</div></div>
+<script>
+const $=id=>document.getElementById(id);
+let pass='', room='123', myName='Máy', ws, mic, src, proc, ac, lock, on=false, joined=false, pressed=false, talking=false, muted=false;
+let talker=null, count=0, note='', session=0, next=0, retry;
+try{room=localStorage.room||room;myName=localStorage.nick||myName;pass=localStorage.pass||''}catch(e){}
+
+function draw(){
+  $('room').textContent='PHÒNG: '+room;
+  $('lcd').classList.toggle('dim',!on);
+  $('count').textContent=joined?count+' máy':'';
+  let big='TẮT MÁY', sub=note||'Bấm NGUỒN để bật', color='#555';
+  if(on){
+    if(!joined){big='KẾT NỐI…';sub=note||'Đang vào phòng';color='#f93'}
+    else if(talking){big='ĐANG NÓI';sub='Thả tay để nghe';color='#f22'}
+    else if(talker){big='ĐANG NGHE';sub=talker+' đang nói';color='#3d5'}
+    else{big='SẴN SÀNG';sub=note||(muted?'Đang tắt tiếng':'Kênh đang trống');color='#3d5'}
+  }
+  $('big').textContent=big;$('sub').textContent=sub;
+  $('led').style.cssText=`background:${color};box-shadow:0 0 8px ${color}`;
+  $('ptt').classList.toggle('on',talking);
+}
+
+function beep(f=880,t=.12,delay=0){
+  if(!ac||muted)return;
+  const o=ac.createOscillator(),g=ac.createGain(),s=ac.currentTime+delay;
+  o.frequency.value=f;g.gain.value=.25;o.connect(g).connect(ac.destination);o.start(s);o.stop(s+t);
+}
+
+// Nén mu-law 8 kHz (khoảng 64 kbps), chất lượng như điện thoại
+function encode(x){
+  const s=x<0?128:0;
+  const v=Math.log1p(255*Math.min(1,Math.abs(x)))/Math.log(256);
+  return s|Math.round(v*127);
+}
+const decode=b=>(b&128?-1:1)*(Math.pow(256,(b&127)/127)-1)/255;
+
+function capture(e){
+  if(!talking||!ws||ws.readyState!==1)return;
+  const input=e.inputBuffer.getChannelData(0), r=ac.sampleRate/8000;
+  const out=new Uint8Array(Math.floor(input.length/r));
+  for(let i=0;i<out.length;i++){
+    let sum=0,n=0;
+    for(let j=Math.floor(i*r);j<Math.floor((i+1)*r);j++){sum+=input[j];n++}
+    out[i]=encode(sum/n);
+  }
+  ws.send(out);
+}
+
+function play(data){
+  if(muted)return;
+  const b=new Uint8Array(data), buf=ac.createBuffer(1,b.length,8000), ch=buf.getChannelData(0);
+  for(let i=0;i<b.length;i++)ch[i]=decode(b[i]);
+  const n=ac.createBufferSource();n.buffer=buf;n.connect(ac.destination);
+  if(next<ac.currentTime||next>ac.currentTime+1)next=ac.currentTime+.15;
+  n.start(next);next+=buf.duration;
+}
+
+function connect(s){
+  const w=ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host);
+  w.binaryType='arraybuffer';
+  w.onopen=()=>w.send(JSON.stringify({t:'join',room,name:myName,pass}));
+  w.onmessage=e=>{
+    if(typeof e.data!=='string')return play(e.data);
+    const d=JSON.parse(e.data);
+    if(d.t==='state'){joined=true;count=d.count;if(!talker&&d.talker&&!talking)beep(1200,.08);talker=d.talker}
+    if(d.t==='go'){if(pressed){talking=true;navigator.vibrate&&navigator.vibrate(40)}else w.send('{"t":"tx","on":false}')}
+    if(d.t==='busy'){beep(300,.25);note='Kênh đang bận'}
+    if(d.t==='stop'){talking=false;beep(300,.25)}
+    if(d.t==='wrong'){powerOff();note=d.wait?'Sai quá nhiều, chờ 1 phút':'Sai mật khẩu phòng';draw();return}
+    if(d.t==='full'){note='Phòng đã đầy'}
+    if(d.t==='ring'){[0,.25,.5].forEach(x=>beep(1500,.15,x));navigator.vibrate&&navigator.vibrate(400)}
+    draw();
+  };
+  w.onclose=()=>{
+    if(s!==session)return;
+    joined=talking=false;talker=null;note=note||'Mất kết nối, đang thử lại';draw();
+    retry=setTimeout(()=>{note='';connect(s)},3000);
+  };
+}
+
+function wake(){navigator.wakeLock&&navigator.wakeLock.request('screen').then(l=>lock=l).catch(()=>{})}
+function audioOn(){ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume()}
+
+async function powerOn(){
+  const s=++session;on=true;note='';audioOn();draw();
+  try{
+    const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+    if(s!==session){stream.getTracks().forEach(t=>t.stop());return}
+    mic=stream;
+  }catch(e){on=false;note='Hãy cho phép dùng micro';draw();return}
+  src=ac.createMediaStreamSource(mic);proc=ac.createScriptProcessor(2048,1,1);
+  proc.onaudioprocess=capture;src.connect(proc);proc.connect(ac.destination);
+  connect(s);wake();
+}
+
+function powerOff(){
+  talk(false);session++;on=joined=false;talker=null;note='';clearTimeout(retry);
+  ws&&ws.close();ws=null;
+  proc&&proc.disconnect();src&&src.disconnect();
+  mic&&mic.getTracks().forEach(t=>t.stop());mic=null;
+  lock&&lock.release();lock=null;draw();
+}
+
+function talk(v){
+  if(v===pressed)return;
+  pressed=v;
+  if(!joined)return;
+  if(v){note='';ws.send('{"t":"tx","on":true}')}
+  else{talking=false;ws.send('{"t":"tx","on":false}')}
+  draw();
+}
+
+const ptt=$('ptt');
+ptt.onpointerdown=e=>{ptt.setPointerCapture(e.pointerId);talk(true)};
+ptt.onpointerup=ptt.onpointercancel=ptt.onlostpointercapture=()=>talk(false);
+ptt.onkeydown=e=>{if(e.key===' ')talk(true)};
+ptt.onkeyup=()=>talk(false);
+document.oncontextmenu=e=>e.preventDefault();
+document.onvisibilitychange=()=>{if(document.hidden)talk(false);else if(on){ac.resume();wake()}};
+$('power').onclick=()=>on?powerOff():powerOn();
+$('test').onclick=()=>{audioOn();beep(660,.2);beep(990,.3,.22)};
+$('red').onclick=()=>{if(joined){ws.send('{"t":"ring"}');beep(1500)}};
+$('knob').onclick=()=>{muted=!muted;$('knob').classList.toggle('off',muted);draw()};
+$('cfg').onclick=()=>{$('iroom').value=room;$('iname').value=myName;$('ipass').value=pass;$('set').style.display='flex'};
+$('save').onclick=()=>{
+  room=$('iroom').value.replace(/[^a-zA-Z0-9]/g,'')||'123';myName=$('iname').value.trim()||'Máy';pass=$('ipass').value;
+  try{localStorage.room=room;localStorage.nick=myName;localStorage.pass=pass}catch(e){}
+  $('set').style.display='none';
+  if(on){powerOff();powerOn()}else draw();
+};
+draw();
+</script>
+</body>
+</html>
