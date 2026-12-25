@@ -1,0 +1,87 @@
+const express = require('express');
+const http = require('http');
+const { WebSocketServer } = require('ws');
+
+const MAX = 150;              // số máy tối đa mỗi phòng
+const MAX_TALK = 60000;       // mỗi lượt nói tối đa 60 giây
+const app = express();
+app.use(express.static(__dirname + '/public'));
+const server = http.createServer(app);
+const wss = new WebSocketServer({ server, maxPayload: 8192 });
+const rooms = new Map();
+const fails = new Map();        // đếm số lần nhập sai
+setInterval(() => fails.clear(), 60000);
+
+const send = (ws, d) => ws.readyState === 1 && ws.send(JSON.stringify(d));
+const each = (r, fn) => r.users.forEach(fn);
+const state = r => each(r, u => send(u, { t: 'state', count: r.users.size, talker: r.talker && r.talker !== u ? r.talker.name : null }));
+
+function release(r) {
+  clearTimeout(r.timer);
+  r.talker = null;
+  state(r);
+}
+
+wss.on('connection', (ws, req) => {
+  const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress).split(',').pop().trim();
+  let r, key;
+  ws.alive = true;
+  ws.on('pong', () => (ws.alive = true));
+  ws.on('error', () => {});
+  ws.on('message', (data, binary) => {
+    if (binary) {
+      // chỉ chuyển tiếp tiếng của người đang giữ kênh, bỏ qua máy mạng quá chậm
+      if (r && r.talker === ws) each(r, u => u !== ws && u.readyState === 1 && u.bufferedAmount < 64000 && u.send(data));
+      return;
+    }
+    let d;
+    try { d = JSON.parse(data); } catch { return; }
+    if (!d) return;
+    if (d.t === 'join' && !r) {
+      key = String(d.room).toLowerCase().slice(0, 20);
+      const pass = String(d.pass || '').slice(0, 30);
+      const tag = ip + '|' + key;
+      if (fails.get(tag) >= 10) return send(ws, { t: 'wrong', wait: true });
+      // người vào đầu tiên đặt mật khẩu cho phòng
+      const found = rooms.get(key) || { users: new Set(), talker: null, pass };
+      if (found.pass !== pass) {
+        fails.set(tag, (fails.get(tag) || 0) + 1);
+        return send(ws, { t: 'wrong' });
+      }
+      if (found.users.size >= MAX) return send(ws, { t: 'full' });
+      r = found;
+      rooms.set(key, r);
+      ws.name = String(d.name).slice(0, 10);
+      r.users.add(ws);
+      state(r);
+    }
+    if (!r) return;
+    if (d.t === 'tx' && d.on) {
+      if (r.talker) return send(ws, { t: 'busy' });
+      r.talker = ws;
+      r.timer = setTimeout(() => { send(ws, { t: 'stop' }); release(r); }, MAX_TALK);
+      send(ws, { t: 'go' });
+      state(r);
+    }
+    if (d.t === 'tx' && !d.on && r.talker === ws) release(r);
+    if (d.t === 'ring' && Date.now() - (ws.rang || 0) > 5000) {
+      ws.rang = Date.now();
+      each(r, u => u !== ws && send(u, { t: 'ring' }));
+    }
+  });
+  ws.on('close', () => {
+    if (!r) return;
+    r.users.delete(ws);
+    if (!r.users.size) { clearTimeout(r.timer); rooms.delete(key); }
+    else if (r.talker === ws) release(r);
+    else state(r);
+  });
+});
+
+setInterval(() => wss.clients.forEach(ws => {
+  if (!ws.alive) return ws.terminate();
+  ws.alive = false;
+  ws.ping();
+}), 15000);
+
+server.listen(process.env.PORT || 3000, () => console.log('Bộ đàm đang chạy'));
