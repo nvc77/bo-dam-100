@@ -10,6 +10,7 @@ const server = http.createServer(app);
 const wss = new WebSocketServer({ server, maxPayload: 8192 });
 const rooms = new Map();
 let nextId = 0;
+const banned = new Map();       // người bị mời ra chờ 10 phút
 const fails = new Map();        // đếm số lần nhập sai
 setInterval(() => fails.clear(), 60000);
 
@@ -18,9 +19,9 @@ const each = (r, fn) => r.users.forEach(fn);
 const state = r => each(r, u => {
   const t = r.talker && r.talker !== u ? r.talker : null;
   send(u, {
-    t: 'state', count: r.users.size, talker: t && t.name,
+    t: 'state', lead: [...r.users][0] === u, count: r.users.size, talker: t && t.name,
     priv: t && r.to ? (r.to === u ? 'me' : 'other') : '',
-    members: [...r.users].filter(m => m !== u).map(m => ({ id: m.id, name: m.name }))
+    members: [...r.users].filter(m => m !== u).map(m => ({ id: m.id, name: m.name, muted: !!m.muted }))
   });
 });
 
@@ -57,6 +58,9 @@ wss.on('connection', (ws, req) => {
         return send(ws, { t: 'wrong' });
       }
       if (found.users.size >= MAX) return send(ws, { t: 'full' });
+      const who = tag + '|' + String(d.name).slice(0, 10);
+      if (banned.get(who) > Date.now()) return send(ws, { t: 'kick' });
+      ws.who = who;
       r = found;
       rooms.set(key, r);
       ws.name = String(d.name).slice(0, 10);
@@ -65,7 +69,19 @@ wss.on('connection', (ws, req) => {
       state(r);
     }
     if (!r) return;
+    if ((d.t === 'mute' || d.t === 'kick') && [...r.users][0] === ws) {
+      const m = [...r.users].find(u => u.id === d.id && u !== ws);
+      if (!m) return;
+      if (d.t === 'kick') {
+        banned.set(m.who, Date.now() + 600000);
+        send(m, { t: 'kick' });
+        return m.close();
+      }
+      m.muted = !m.muted;
+      if (m.muted && r.talker === m) { send(m, { t: 'muted' }); release(r); } else state(r);
+    }
     if (d.t === 'tx' && d.on) {
+      if (ws.muted) return send(ws, { t: 'muted' });
       if (r.talker) return send(ws, { t: 'busy' });
       const target = d.to ? [...r.users].find(u => u.id === d.to) : null;
       if (d.to && !target) return send(ws, { t: 'busy' });
