@@ -147,7 +147,9 @@ function connect(s){
 }
 
 function wake(){navigator.wakeLock&&navigator.wakeLock.request('screen').then(l=>lock=l).catch(()=>{})}
-function audioOn(){ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume()}
+function audioOn(){
+  if(navigator.audioSession)navigator.audioSession.type=on?'play-and-record':'playback';
+ ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume()}
 
 async function powerOn(){
   const s=++session;on=true;note='';audioOn();draw();
@@ -186,7 +188,13 @@ ptt.onkeyup=()=>talk(false);
 document.oncontextmenu=e=>e.preventDefault();
 document.onvisibilitychange=()=>{if(document.hidden)talk(false);else if(on){ac.resume();wake()}};
 $('power').onclick=()=>on?powerOff():powerOn();
-$('test').onclick=()=>{audioOn();beep(660,.2);beep(990,.3,.22)};
+$('test').onclick=async()=>{
+  audioOn();
+  try{await ac.resume()}catch(e){}
+  const was=muted;muted=false;beep(660,.3);beep(990,.4,.32);muted=was;
+  $('big').textContent='THỬ LOA';$('sub').textContent='Đang phát tiếng bíp';
+  setTimeout(draw,1500);
+};
 $('red').onclick=()=>{if(joined){ws.send('{"t":"ring"}');beep(1500)}};
 $('knob').onclick=()=>{muted=!muted;$('knob').classList.toggle('off',muted);draw()};
 $('cfg').onclick=()=>{$('iroom').value=room;$('iname').value=myName;$('ipass').value=pass;$('set').style.display='flex'};
