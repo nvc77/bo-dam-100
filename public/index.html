@@ -49,7 +49,7 @@
 const $=id=>document.getElementById(id);
 let pass='', room='123', myName='Máy', ws, mic, src, proc, ac, lock, on=false, joined=false, pressed=false, talking=false, muted=false;
 let lead=false, ch=1, members=[], to=0, tap=false, priv='', chunks=[], last=[], hold, talker=null, count=0, note='', session=0, next=0, retry;
-try{room=localStorage.room||room;myName=localStorage.nick||myName;pass=localStorage.pass||'';tap=localStorage.tap==='1'}catch(e){}
+try{room=localStorage.room||room;myName=localStorage.nick||myName;pass=localStorage.pass||'';tap=localStorage.tap==='1';ch=[1,2,3].includes(+localStorage.ch)?+localStorage.ch:1}catch(e){}
 
 function draw(){
   $('room').textContent='PHÒNG: '+room+' · K'+ch;
@@ -140,7 +140,7 @@ function connect(s){
   w.onmessage=e=>{
     if(typeof e.data!=='string'){if(chunks.length<500)chunks.push(e.data);return play(e.data)}
     const d=JSON.parse(e.data);
-    if(d.t==='state'){joined=true;count=d.count;if(!talker&&d.talker&&!talking)beep(1200,.08);talker=d.talker;priv=d.priv;members=d.members;lead=d.lead;if(!members.some(m=>m.id===to))to=0;if(!talker&&chunks.length){last=chunks;chunks=[];beep(700,.07)}}
+    if(d.t==='state'){joined=true;count=d.count;if(!talker&&d.talker&&!talking)beep(1200,.08);if(d.talker&&d.talker!==talker)addHistory(d.talker+(d.priv==='me'?' gọi riêng bạn':d.priv?' gọi riêng':' đã nói'));talker=d.talker;priv=d.priv;members=d.members;lead=d.lead;if(!members.some(m=>m.id===to))to=0;if(!talker&&chunks.length){last=chunks;chunks=[];beep(700,.07)}}
     if(d.t==='go'){if(pressed){talking=true;addHistory('Bạn bắt đầu phát');navigator.vibrate&&navigator.vibrate(40)}else w.send('{"t":"tx","on":false}')}
     if(d.t==='busy'){pressed=false;beep(300,.25);note='Kênh đang bận'}
     if(d.t==='stop'){talking=pressed=false;beep(300,.25)}
@@ -154,7 +154,7 @@ function connect(s){
   };
   w.onclose=()=>{
     if(s!==session)return;
-    joined=talking=false;talker=null;note=note||'Mất kết nối, đang thử lại';draw();
+    joined=talking=pressed=false;talker=null;members=[];count=0;note=note||'Mất kết nối, đang thử lại';draw();
     retry=setTimeout(()=>{note='';connect(s)},3000);
   };
 }
@@ -247,7 +247,7 @@ function btn(box,text,sel,fn){
 }
 function menu(){
   $('chs').textContent='';$('list').textContent='';
-  [1,2,3].forEach(n=>btn('chs','Kênh '+n,n===ch,()=>{if(n===ch)return;ch=n;to=0;last=[];chunks=[];if(on){powerOff();powerOn()}draw()}));
+  [1,2,3].forEach(n=>btn('chs','Kênh '+n,n===ch,()=>{if(n===ch)return;ch=n;try{localStorage.ch=n}catch(e){}to=0;last=[];chunks=[];if(on){powerOff();powerOn()}draw()}));
   btn('list','Cả nhà',!to,()=>{to=0;menu()});
   members.forEach(m=>btn('list',m.name,m.id===to,()=>{to=m.id;menu()}));
   $('boss').textContent='';
@@ -273,8 +273,12 @@ $('invite').onclick=async()=>{
   try{if(navigator.share)await navigator.share({title:'Bộ đàm gia đình',url});else{await navigator.clipboard.writeText(url);$('invite').textContent='Đã sao chép link'}}catch(e){}
 };
 const invited=new URLSearchParams(location.search).get('room');
-if(invited)room=invited.replace(/[^a-zA-Z0-9]/g,'').slice(0,20)||room;
-$('knob').onclick=()=>{muted=!muted;$('knob').classList.toggle('off',muted);draw()};
+if(invited){
+  room=invited.replace(/[^a-zA-Z0-9]/g,'').slice(0,20)||room;
+  try{localStorage.room=room}catch(e){}
+  history.replaceState(null,'',location.pathname);
+}
+$('knob').onclick=()=>{muted=!muted;$('knob').classList.toggle('off',muted);$('knob').textContent=muted?'◖　BẬT TIẾNG':'◖　TẮT TIẾNG';draw()};
 $('cfg').onclick=()=>{$('iroom').value=room;$('iname').value=myName;$('ipass').value=pass;$('set').style.display='flex'};
 $('save').onclick=()=>{
   room=$('iroom').value.replace(/[^a-zA-Z0-9]/g,'')||'123';myName=$('iname').value.trim()||'Máy';pass=$('ipass').value;
