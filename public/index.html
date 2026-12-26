@@ -40,6 +40,12 @@ button:focus-visible{outline:3px solid #fff}
 #set div{background:#2a2b2e;padding:20px;border-radius:14px;width:min(86vw,320px)}
 #set input{width:100%;font-size:18px;padding:10px;margin:6px 0 14px;border-radius:8px;border:0;-webkit-user-select:text;user-select:text}
 #set button{width:100%;padding:12px;border-radius:8px;background:#e06a18;font-weight:700}
+.pop{position:fixed;inset:0;background:#000b;display:none;align-items:center;justify-content:center;z-index:9}
+.pop>div{background:#2a2b2e;padding:16px;border-radius:14px;width:min(88vw,340px);max-height:85vh;overflow:auto}
+.pop button,.pop a{display:block;width:100%;padding:11px;margin-top:8px;border-radius:8px;background:#45464a;font-weight:700;color:#fff;text-align:center}
+.pop .sel{background:#e06a18}
+.line{display:flex;gap:8px}
+#sos>div{background:#9d1414}
 </style>
 </head>
 <body>
@@ -58,8 +64,18 @@ button:focus-visible{outline:3px solid #fff}
     <button id="power" style="color:#ff725c"><b>⏻</b>NGUỒN</button>
     <button id="cfg"><b>☰</b>CÀI ĐẶT</button>
     <button id="test"><b>🔊</b>THỬ LOA</button>
+    <button id="more"><b>👪</b>TIỆN ÍCH</button>
   </div>
 </main>
+<div id="menu" class="pop"><div>
+  <p>Kênh</p><p id="chs" class="line"></p>
+  <p>Nói với (chạm để chọn)</p><p id="list"></p>
+  <button id="replay">⏪ Nghe lại tin vừa rồi</button>
+  <button id="mode"></button>
+  <button id="invite">🔗 Gửi link mời</button>
+  <button id="close">Đóng</button>
+</div></div>
+<div id="sos" class="pop"><div><h2 id="sostext"></h2><a id="map" target="_blank" rel="noopener">📍 Xem vị trí</a><button id="sosok">Đã nhận</button></div></div>
 <div id="set"><div>
   <label>Mã phòng (các máy phải giống nhau)<input id="iroom" maxlength="20"></label>
   <label>Mật khẩu phòng<input id="ipass" type="password" maxlength="30"></label>
@@ -69,23 +85,25 @@ button:focus-visible{outline:3px solid #fff}
 <script>
 const $=id=>document.getElementById(id);
 let pass='', room='123', myName='Máy', ws, mic, src, proc, ac, lock, on=false, joined=false, pressed=false, talking=false, muted=false;
-let talker=null, count=0, note='', session=0, next=0, retry;
-try{room=localStorage.room||room;myName=localStorage.nick||myName;pass=localStorage.pass||''}catch(e){}
+let ch=1, members=[], to=0, tap=false, priv='', chunks=[], last=[], hold, talker=null, count=0, note='', session=0, next=0, retry;
+try{room=localStorage.room||room;myName=localStorage.nick||myName;pass=localStorage.pass||'';tap=localStorage.tap==='1'}catch(e){}
 
 function draw(){
-  $('room').textContent='PHÒNG: '+room;
+  $('room').textContent='PHÒNG: '+room+' · K'+ch;
   $('lcd').classList.toggle('dim',!on);
   $('count').textContent=joined?count+' máy':'';
   let big='TẮT MÁY', sub=note||'Bấm NGUỒN để bật', color='#555';
   if(on){
     if(!joined){big='KẾT NỐI…';sub=note||'Đang vào phòng';color='#f93'}
-    else if(talking){big='ĐANG NÓI';sub='Thả tay để nghe';color='#f22'}
-    else if(talker){big='ĐANG NGHE';sub=talker+' đang nói';color='#3d5'}
+    else if(talking){big='ĐANG NÓI';sub=(to?'Nói riêng. ':'')+(tap?'Chạm để dừng':'Thả tay để nghe');color='#f22'}
+    else if(talker){big='ĐANG NGHE';sub=talker+(priv==='me'?' gọi riêng bạn':priv?' đang gọi riêng':' đang nói');color='#3d5'}
     else{big='SẴN SÀNG';sub=note||(muted?'Đang tắt tiếng':'Kênh đang trống');color='#3d5'}
   }
   $('big').textContent=big;$('sub').textContent=sub;
   $('led').style.cssText=`background:${color};box-shadow:0 0 8px ${color}`;
   $('ptt').classList.toggle('on',talking);
+  $('ptt').firstChild.textContent=tap?'CHẠM':'NHẤN GIỮ';
+  if($('menu').style.display==='flex')menu();
 }
 
 function beep(f=880,t=.12,delay=0){
@@ -126,15 +144,16 @@ function play(data){
 function connect(s){
   const w=ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host);
   w.binaryType='arraybuffer';
-  w.onopen=()=>w.send(JSON.stringify({t:'join',room,name:myName,pass}));
+  w.onopen=()=>w.send(JSON.stringify({t:'join',room:room+'-'+ch,name:myName,pass}));
   w.onmessage=e=>{
-    if(typeof e.data!=='string')return play(e.data);
+    if(typeof e.data!=='string'){if(chunks.length<500)chunks.push(e.data);return play(e.data)}
     const d=JSON.parse(e.data);
-    if(d.t==='state'){joined=true;count=d.count;if(!talker&&d.talker&&!talking)beep(1200,.08);talker=d.talker}
+    if(d.t==='state'){joined=true;count=d.count;if(!talker&&d.talker&&!talking)beep(1200,.08);talker=d.talker;priv=d.priv;members=d.members;if(!members.some(m=>m.id===to))to=0;if(!talker&&chunks.length){last=chunks;chunks=[];beep(700,.07)}}
     if(d.t==='go'){if(pressed){talking=true;navigator.vibrate&&navigator.vibrate(40)}else w.send('{"t":"tx","on":false}')}
-    if(d.t==='busy'){beep(300,.25);note='Kênh đang bận'}
-    if(d.t==='stop'){talking=false;beep(300,.25)}
+    if(d.t==='busy'){pressed=false;beep(300,.25);note='Kênh đang bận'}
+    if(d.t==='stop'){talking=pressed=false;beep(300,.25)}
     if(d.t==='wrong'){powerOff();note=d.wait?'Sai quá nhiều, chờ 1 phút':'Sai mật khẩu phòng';draw();return}
+    if(d.t==='sos')alarm(d);
     if(d.t==='full'){note='Phòng đã đầy'}
     if(d.t==='ring'){[0,.25,.5].forEach(x=>beep(1500,.15,x));navigator.vibrate&&navigator.vibrate(400)}
     draw();
@@ -175,14 +194,14 @@ function talk(v){
   if(v===pressed)return;
   pressed=v;
   if(!joined)return;
-  if(v){note='';ws.send('{"t":"tx","on":true}')}
+  if(v){note='';ws.send(JSON.stringify({t:'tx',on:true,to}))}
   else{talking=false;ws.send('{"t":"tx","on":false}')}
   draw();
 }
 
 const ptt=$('ptt');
-ptt.onpointerdown=e=>{ptt.setPointerCapture(e.pointerId);talk(true)};
-ptt.onpointerup=ptt.onpointercancel=ptt.onlostpointercapture=()=>talk(false);
+ptt.onpointerdown=e=>{ptt.setPointerCapture(e.pointerId);talk(tap?!pressed:true)};
+ptt.onpointerup=ptt.onpointercancel=ptt.onlostpointercapture=()=>{if(!tap)talk(false)};
 ptt.onkeydown=e=>{if(e.key===' ')talk(true)};
 ptt.onkeyup=()=>talk(false);
 document.oncontextmenu=e=>e.preventDefault();
@@ -195,7 +214,48 @@ $('test').onclick=async()=>{
   $('big').textContent='THỬ LOA';$('sub').textContent='Đang phát tiếng bíp';
   setTimeout(draw,1500);
 };
-$('red').onclick=()=>{if(joined){ws.send('{"t":"ring"}');beep(1500)}};
+// Nút đỏ: chạm để gọi chuông, giữ 2 giây để SOS
+$('red').onpointerdown=()=>{hold=setTimeout(()=>{hold=0;sos()},2000)};
+$('red').onpointerup=()=>{if(hold&&joined){ws.send('{"t":"ring"}');beep(1500)}clearTimeout(hold);hold=0};
+$('red').onpointercancel=()=>clearTimeout(hold);
+function sos(){
+  if(!joined)return;
+  const go=p=>{if(joined)ws.send(JSON.stringify({t:'sos',lat:p&&p.coords.latitude,lon:p&&p.coords.longitude}));note='Đã gửi SOS';draw()};
+  navigator.geolocation?navigator.geolocation.getCurrentPosition(go,()=>go(),{timeout:8000}):go();
+}
+function alarm(d){
+  for(let i=0;i<8;i++)beep(i%2?900:1600,.3,i*.3);
+  navigator.vibrate&&navigator.vibrate([500,200,500]);
+  $('sostext').textContent='SOS: '+d.name+' cần giúp!';
+  $('map').style.display=d.lat!=null?'block':'none';
+  $('map').href='https://maps.google.com/?q='+Number(d.lat)+','+Number(d.lon);
+  $('sos').style.display='flex';
+}
+function btn(box,text,sel,fn){
+  const b=document.createElement('button');b.textContent=text;b.className=sel?'sel':'';b.onclick=fn;$(box).append(b);
+}
+function menu(){
+  $('chs').textContent='';$('list').textContent='';
+  [1,2,3].forEach(n=>btn('chs','Kênh '+n,n===ch,()=>{if(n===ch)return;ch=n;to=0;last=[];chunks=[];if(on){powerOff();powerOn()}draw()}));
+  btn('list','Cả nhà',!to,()=>{to=0;menu()});
+  members.forEach(m=>btn('list',m.name,m.id===to,()=>{to=m.id;menu()}));
+  $('mode').textContent=tap?'Kiểu nói: chạm bật/tắt':'Kiểu nói: nhấn giữ';
+}
+$('more').onclick=()=>{$('menu').style.display='flex';menu()};
+$('close').onclick=()=>$('menu').style.display='none';
+$('sosok').onclick=()=>$('sos').style.display='none';
+$('mode').onclick=()=>{talk(false);tap=!tap;try{localStorage.tap=tap?'1':''}catch(e){}draw()};
+$('replay').onclick=()=>{audioOn();const was=muted;muted=false;next=0;
+  last.forEach(c=>{const b=new Uint8Array(c),buf=ac.createBuffer(1,b.length,8000),d=buf.getChannelData(0);
+    b.forEach((v,i)=>d[i]=decode(v));const s=ac.createBufferSource();s.buffer=buf;s.connect(ac.destination);
+    if(next<ac.currentTime)next=ac.currentTime+.1;s.start(next);next+=buf.duration});
+  muted=was};
+$('invite').onclick=async()=>{
+  const url=location.origin+'/?room='+encodeURIComponent(room);
+  try{if(navigator.share)await navigator.share({title:'Bộ đàm gia đình',url});else{await navigator.clipboard.writeText(url);$('invite').textContent='Đã sao chép link'}}catch(e){}
+};
+const invited=new URLSearchParams(location.search).get('room');
+if(invited)room=invited.replace(/[^a-zA-Z0-9]/g,'').slice(0,20)||room;
 $('knob').onclick=()=>{muted=!muted;$('knob').classList.toggle('off',muted);draw()};
 $('cfg').onclick=()=>{$('iroom').value=room;$('iname').value=myName;$('ipass').value=pass;$('set').style.display='flex'};
 $('save').onclick=()=>{
