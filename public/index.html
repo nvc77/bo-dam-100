@@ -205,9 +205,18 @@ $('powerMain').onclick=()=>on?powerOff():powerOn();
 $('recipient').onchange=e=>{to=Number(e.target.value)||0;renderMembers();};
 $('channelQuick').onclick=()=>{$('menu').style.display='flex';menu()};
 ['channelQuick1','channelQuick2'].forEach(id=>{const el=$(id);if(el)el.onclick=()=>{$('menu').style.display='flex';menu()}});
-const map2=$('mapQuick2');if(map2)map2.onclick=$('mapQuick').onclick;
 $('historyClear').onclick=()=>{$('historyPanel').textContent='';};
-$('mapQuick').onclick=()=>{if(navigator.geolocation)navigator.geolocation.getCurrentPosition(p=>window.open('https://maps.google.com/?q='+p.coords.latitude+','+p.coords.longitude,'_blank'),()=>window.open('https://maps.google.com','_blank'));else window.open('https://maps.google.com','_blank')};
+// Hiện link để người dùng tự chạm, vì trình duyệt hay chặn cửa sổ tự mở
+function myPlace(){
+  const show=(text,url)=>{$('sostext').textContent=text;$('map').style.display=url?'block':'none';if(url)$('map').href=url;$('sos').style.display='flex'};
+  if(!navigator.geolocation)return show('Máy này không hỗ trợ định vị');
+  show('Đang lấy vị trí…');$('sosok').textContent='Đóng';
+  navigator.geolocation.getCurrentPosition(
+    p=>show('Vị trí của bạn','https://maps.google.com/?q='+p.coords.latitude+','+p.coords.longitude),
+    e=>show(e.code===1?'Bạn chưa cho phép truy cập vị trí':'Chưa lấy được vị trí, hãy thử lại'),
+    {enableHighAccuracy:true,timeout:15000});
+}
+$('mapQuick').onclick=$('mapQuick2').onclick=myPlace;
 $('test').onclick=async()=>{
   audioOn();
   try{await ac.resume()}catch(e){}
@@ -225,6 +234,7 @@ function sos(){
   navigator.geolocation?navigator.geolocation.getCurrentPosition(go,()=>go(),{timeout:8000}):go();
 }
 function alarm(d){
+  $('sosok').textContent='Đã nhận';
   for(let i=0;i<8;i++)beep(i%2?900:1600,.3,i*.3);
   navigator.vibrate&&navigator.vibrate([500,200,500]);
   $('sostext').textContent='SOS: '+d.name+' cần giúp!';
